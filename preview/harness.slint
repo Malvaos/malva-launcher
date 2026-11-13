@@ -1,0 +1,64 @@
+// A test harness: the panel with a stand-in for the Rust side, written in Slint. It records every
+// callback the panel makes (the last one in `last`, how many in `count`) so that
+// tools/interaction-test.py, which drives it through the Slint MCP server, can check what the window
+// tells Rust. It keeps no state of its own except the grid's selection, which it moves the way
+// src/main.rs does; the real backend answers the same callbacks by setting `selected`, `rows`, `grid`
+// and `summary`.
+import { Theme } from "../ui/theme.slint";
+import { LauncherPanel } from "../ui/components/launcher-panel.slint";
+import { Sample } from "sample.slint";
+
+export component Harness inherits Window {
+    width: 760px;
+    height: 640px;
+    background: #17304F;
+    default-font-family: Theme.font;
+
+    in-out property <string> last: "";
+    in-out property <int> count: 0;
+
+    function note(s: string) {
+        root.last = s;
+        root.count += 1;
+    }
+
+    init => {
+        Theme.dark = true;
+        panel.opened = true;
+        panel.focus-input();
+    }
+
+    panel := LauncherPanel {
+        x: 30px;
+        y: 30px;
+        grid: Sample.apps;
+        rows: Sample.fi;
+        summary: "22 apps";
+        query-changed(q) => {
+            root.note("query:\{q}");
+        }
+        navigate(dx, dy) => {
+            root.note("navigate:\{dx},\{dy}");
+            // What the Rust side does with the grid showing: move by cells, stay inside the 22 apps.
+            if (self.query == "") {
+                self.selected = max(0, min(21, self.selected + dx + dy * self.columns));
+            }
+        }
+        activate => {
+            root.note("activate:\{self.selected}");
+        }
+        dismiss => {
+            root.note("dismiss");
+        }
+    }
+
+    // What the test reads.
+    log := Text {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        text: "\{root.count}|\{root.last}|\{panel.selected}|\{panel.query}";
+        opacity: 0;
+    }
+}

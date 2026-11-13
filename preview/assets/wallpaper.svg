@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="680" viewBox="0 0 1000 680">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1000" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17304F"/>
+      <stop offset="0.34" stop-color="#1F5279"/>
+      <stop offset="0.68" stop-color="#2B76A2"/>
+      <stop offset="1" stop-color="#5E9EBD"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="1000" cy="680" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8CC8DC" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#6BB0CC" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4C93B8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sky" cx="1000" cy="0" r="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A82B4" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#2A82B4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="deep" cx="0" cy="0" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#12284A" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#12284A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="680" fill="url(#base)"/>
+  <rect width="1000" height="680" fill="url(#sky)"/>
+  <rect width="1000" height="680" fill="url(#glow)"/>
+  <rect width="1000" height="680" fill="url(#deep)"/>
+</svg>

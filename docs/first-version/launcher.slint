@@ -1,0 +1,632 @@
+// Malva Launcher: a Spotlight-style search and a Launchpad-style app grid in one panel.
+//
+// With an empty search the panel shows every app as a grid. As soon as you type it turns into a
+// list of results (apps, a calculator answer, a shell command, a web search). Rust owns the data
+// and the selection logic; this file draws everything and reports what the user did.
+
+export struct Row {
+    // 0 = section header, 1 = app, 2 = calculator, 3 = command, 4 = web search
+    kind: int,
+    title: string,
+    subtitle: string,
+    hint: string,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: int,
+    y: length,
+    h: length,
+}
+
+export struct GridApp {
+    name: string,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: int,
+}
+
+export global Theme {
+    in-out property <bool> dark: true;
+    // Leave empty for the system UI font, or set a family such as "Inter".
+    in-out property <string> font: "";
+
+    // Malva palette, approximated from its description. Swap in the exact swatches here.
+    out property <color> orchid: #e58bd2;
+    out property <color> plum: #5c2256;
+    out property <color> leaf: #7be0a4;
+
+    out property <brush> panel: dark
+        ? @linear-gradient(180deg, #2f2f35ee 0%, #1b1b1ff0 100%)
+        : @linear-gradient(180deg, #fdfdffee 0%, #ececf2f0 100%);
+    out property <color> panel-border: dark ? #ffffff30 : #ffffffe8;
+    out property <color> divider: dark ? #ffffff1c : #00000016;
+    out property <color> text: dark ? #ffffffee : #121216;
+    out property <color> text-dim: dark ? #ffffff96 : #0000008c;
+    out property <color> placeholder: dark ? #ffffff5c : #00000055;
+    out property <color> chip: dark ? #ffffff1c : #0000000f;
+    out property <color> grid-selection: dark ? #ffffff26 : #0000001c;
+    out property <brush> selection: @linear-gradient(90deg, #7a2d74 0%, #a1429a 100%);
+}
+
+// Fallback tiles for apps without an icon: a palette gradient and the app's initial.
+global Tints {
+    public pure function top(i: int) -> color {
+        if (i == 0) { return #e07cc8; }
+        if (i == 1) { return #c3a9f0; }
+        if (i == 2) { return #8f3480; }
+        if (i == 3) { return #4fa57f; }
+        if (i == 4) { return #f7eefb; }
+        return #6b6b73;
+    }
+    public pure function bottom(i: int) -> color {
+        if (i == 0) { return #8f3480; }
+        if (i == 1) { return #7452c9; }
+        if (i == 2) { return #4a1745; }
+        if (i == 3) { return #1f5a41; }
+        if (i == 4) { return #dcc8ef; }
+        return #3a3a41;
+    }
+    public pure function fg(i: int) -> color {
+        if (i == 4) { return #5c2256; }
+        return #ffffff;
+    }
+}
+
+// Glyphs on a 24x24 grid, drawn as outlines.
+global Glyphs {
+    public pure function path(kind: int) -> string {
+        // calculator
+        if (kind == 2) {
+            return "M7 3.5 H17 A2 2 0 0 1 19 5.5 V18.5 A2 2 0 0 1 17 20.5 H7 A2 2 0 0 1 5 18.5 V5.5 A2 2 0 0 1 7 3.5 Z M8.5 8 H15.5 M8.6 12.2 H8.7 M12 12.2 H12.1 M15.3 12.2 H15.4 M8.6 15.6 H8.7 M12 15.6 H12.1 M15.3 15.6 H15.4";
+        }
+        // terminal
+        if (kind == 3) {
+            return "M6 8 L11 12 L6 16 M13 16.5 H18.5";
+        }
+        // globe
+        if (kind == 4) {
+            return "M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M3.5 12 H20.5 M12 3.5 C9.2 6.8 9.2 17.2 12 20.5 M12 3.5 C14.8 6.8 14.8 17.2 12 20.5 M5.2 8.2 H18.8 M5.2 15.8 H18.8";
+        }
+        return "M 0 0";
+    }
+    public pure function top(kind: int) -> color {
+        if (kind == 2) { return #4b4b52; }
+        if (kind == 3) { return #303036; }
+        return #c3a9f0;
+    }
+    public pure function bottom(kind: int) -> color {
+        if (kind == 2) { return #1f1f23; }
+        if (kind == 3) { return #0f0f12; }
+        return #7452c9;
+    }
+    public pure function color(kind: int) -> color {
+        if (kind == 2) { return Theme.orchid; }
+        if (kind == 3) { return Theme.leaf; }
+        return #ffffff;
+    }
+}
+
+// An app icon: the theme's icon when there is one, otherwise a palette tile with the initial.
+component AppIcon inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-icon;
+    in property <string> initial;
+    in property <int> tint;
+
+    height: self.width;
+    border-radius: self.width * 0.225;
+    background: root.has-icon ? transparent : @linear-gradient(180deg, Tints.top(root.tint) 0%, Tints.bottom(root.tint) 100%);
+    drop-shadow-blur: root.has-icon ? 0px : self.width * 0.1;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: self.width * 0.04;
+
+    Rectangle {
+        visible: !root.has-icon;
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #ffffff38 0%, #ffffff00 55%);
+    }
+
+    Text {
+        visible: !root.has-icon;
+        width: parent.width;
+        height: parent.height;
+        text: root.initial;
+        font-family: Theme.font;
+        font-size: parent.width * 0.46;
+        font-weight: 700;
+        color: Tints.fg(root.tint);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Image {
+        visible: root.has-icon;
+        source: root.source;
+        image-fit: contain;
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+// Tile for the built-in result kinds (calculator, command, web search).
+component GlyphTile inherits Rectangle {
+    in property <int> kind;
+
+    height: self.width;
+    border-radius: self.width * 0.225;
+    background: @linear-gradient(180deg, Glyphs.top(root.kind) 0%, Glyphs.bottom(root.kind) 100%);
+    drop-shadow-blur: self.width * 0.1;
+    drop-shadow-color: #00000055;
+    drop-shadow-offset-y: self.width * 0.04;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #ffffff38 0%, #ffffff00 55%);
+    }
+
+    Path {
+        width: parent.width * 0.58;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Glyphs.path(root.kind);
+        stroke: Glyphs.color(root.kind);
+        stroke-width: self.width / 24 * 1.9;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+}
+
+// Small "return" arrow shown on the selected row.
+component ReturnArrow inherits Path {
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M19.5 5.5 V12 H5.5 M9.5 8 L5.5 12 L9.5 16";
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+export component LauncherWindow inherits Window {
+    title: "Malva Launcher";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    preferred-width: 760px;
+    preferred-height: 590px;
+
+    in property <[Row]> rows;
+    in property <[GridApp]> grid;
+    // Index into `rows` while searching, into `grid` otherwise.
+    in-out property <int> selected: 0;
+    in-out property <string> query;
+    in property <string> placeholder: "Search apps, calculate, or run a command";
+    in property <string> summary;
+
+    callback query-changed(string);
+    // Arrow keys: (-1, 0) left, (1, 0) right, (0, -1) up, (0, 1) down.
+    callback navigate(int, int);
+    // Enter, or a click on `selected`.
+    callback activate();
+    callback dismiss();
+
+    property <bool> searching: root.query != "";
+    property <bool> opened: false;
+
+    property <length> edge: 30px;
+    property <length> panel-w: 700px;
+    property <length> head-h: 70px;
+    property <length> foot-h: 42px;
+    property <length> grid-h: 396px;
+    property <length> cell-w: 108px;
+    property <length> cell-h: 112px;
+    // Columns in the app grid. Rust uses this for arrow-key navigation.
+    in property <int> columns: 6;
+    property <length> grid-content: ceil(root.grid.length / root.columns) * root.cell-h + 28px;
+    property <length> list-content: root.rows.length > 0 ? root.rows[root.rows.length - 1].y + root.rows[root.rows.length - 1].h + 8px : 0px;
+    property <length> list-h: min(root.list-content, 440px);
+    property <length> body-h: root.searching ? root.list-h : root.grid-h;
+    property <length> panel-h: root.head-h + 1px + root.body-h + root.foot-h;
+    animate panel-h {
+        duration: 120ms;
+        easing: ease-out;
+    }
+
+    // Scrolls the visible list so that the row [top, top + h) is in view.
+    pure function keep-visible(top: length, h: length, current: length, view-h: length) -> length {
+        if (top + current < 0px) {
+            return -top;
+        }
+        if (top + h + current > view-h) {
+            return view-h - top - h;
+        }
+        return current;
+    }
+
+    changed selected => {
+        if (root.searching) {
+            list-view.content-y = root.keep-visible(root.rows[root.selected].y, root.rows[root.selected].h, list-view.content-y, root.list-h);
+        } else {
+            grid-view.content-y = root.keep-visible(14px + floor(root.selected / root.columns) * root.cell-h, root.cell-h, grid-view.content-y, root.grid-h);
+        }
+    }
+
+    init => {
+        input.focus();
+        root.opened = true;
+    }
+
+    panel := Rectangle {
+        x: root.edge;
+        y: root.edge;
+        width: root.panel-w;
+        height: root.panel-h;
+        border-radius: 24px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.panel-border;
+        drop-shadow-blur: 44px;
+        drop-shadow-color: #00000088;
+        drop-shadow-offset-y: 18px;
+        opacity: root.opened ? 1 : 0;
+        animate opacity {
+            duration: 140ms;
+            easing: ease-out;
+        }
+
+        // ---- search field ----
+        Path {
+            x: 26px;
+            y: (root.head-h - self.height) / 2;
+            width: 22px;
+            height: 22px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M17 10.5 A6.5 6.5 0 1 1 4 10.5 A6.5 6.5 0 1 1 17 10.5 Z M15.3 15.3 L20.5 20.5";
+            stroke: Theme.placeholder;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+            fill: transparent;
+        }
+
+        Text {
+            x: 66px;
+            y: 0px;
+            height: root.head-h;
+            visible: root.query == "";
+            text: root.placeholder;
+            color: Theme.placeholder;
+            font-family: Theme.font;
+            font-size: 24px;
+            vertical-alignment: center;
+        }
+
+        input := TextInput {
+            x: 66px;
+            y: 0px;
+            width: parent.width - 66px - 78px;
+            height: root.head-h;
+            text <=> root.query;
+            color: Theme.text;
+            font-family: Theme.font;
+            font-size: 24px;
+            vertical-alignment: center;
+            selection-background-color: Theme.orchid;
+            selection-foreground-color: #1b1b1f;
+
+            edited => {
+                list-view.content-y = 0px;
+                grid-view.content-y = 0px;
+                root.query-changed(self.text);
+            }
+            accepted => {
+                root.activate();
+            }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.dismiss();
+                    return accept;
+                }
+                if (event.text == Key.DownArrow || event.text == Key.Tab) {
+                    root.navigate(0, 1);
+                    return accept;
+                }
+                if (event.text == Key.UpArrow || event.text == Key.Backtab) {
+                    root.navigate(0, -1);
+                    return accept;
+                }
+                if (!root.searching && event.text == Key.LeftArrow) {
+                    root.navigate(-1, 0);
+                    return accept;
+                }
+                if (!root.searching && event.text == Key.RightArrow) {
+                    root.navigate(1, 0);
+                    return accept;
+                }
+                return reject;
+            }
+        }
+
+        // "esc" chip while empty, a clear button while typing
+        Rectangle {
+            visible: root.query == "";
+            x: parent.width - self.width - 24px;
+            y: (root.head-h - self.height) / 2;
+            width: 42px;
+            height: 24px;
+            border-radius: 7px;
+            background: Theme.chip;
+            Text {
+                text: "esc";
+                color: Theme.text-dim;
+                font-family: Theme.font;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            visible: root.query != "";
+            x: parent.width - self.width - 26px;
+            y: (root.head-h - self.height) / 2;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: Theme.chip;
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 10px;
+                height: 10px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M5 5 L19 19 M19 5 L5 19";
+                stroke: Theme.text-dim;
+                stroke-width: 2.6px;
+                stroke-line-cap: round;
+                fill: transparent;
+            }
+            TouchArea {
+                clicked => {
+                    root.query = "";
+                    root.query-changed("");
+                    input.focus();
+                }
+            }
+        }
+
+        Rectangle {
+            x: 0px;
+            y: root.head-h;
+            width: parent.width;
+            height: 1px;
+            background: Theme.divider;
+        }
+
+        // ---- app grid (empty search) ----
+        grid-view := Flickable {
+            visible: !root.searching;
+            x: 0px;
+            y: root.head-h + 1px;
+            width: parent.width;
+            height: root.grid-h;
+            content-width: self.width;
+            content-height: root.grid-content;
+
+            Rectangle {
+                visible: root.grid.length > 0;
+                x: 26px + mod(root.selected, root.columns) * root.cell-w;
+                y: 14px + floor(root.selected / root.columns) * root.cell-h;
+                width: root.cell-w;
+                height: root.cell-h - 4px;
+                border-radius: 16px;
+                background: Theme.grid-selection;
+                animate x {
+                    duration: 90ms;
+                    easing: ease-out;
+                }
+                animate y {
+                    duration: 90ms;
+                    easing: ease-out;
+                }
+            }
+
+            for app[i] in root.grid : Rectangle {
+                x: 26px + mod(i, root.columns) * root.cell-w;
+                y: 14px + floor(i / root.columns) * root.cell-h;
+                width: root.cell-w;
+                height: root.cell-h - 4px;
+
+                AppIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: 10px;
+                    width: 64px;
+                    source: app.icon;
+                    has-icon: app.has-icon;
+                    initial: app.initial;
+                    tint: app.tint;
+                }
+                Text {
+                    x: 4px;
+                    y: 80px;
+                    width: parent.width - 8px;
+                    height: 20px;
+                    text: app.name;
+                    color: Theme.text;
+                    font-family: Theme.font;
+                    font-size: 13px;
+                    overflow: elide;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.move) {
+                            root.selected = i;
+                        }
+                    }
+                    clicked => {
+                        root.selected = i;
+                        root.activate();
+                    }
+                }
+            }
+        }
+
+        // ---- result list (while searching) ----
+        list-view := Flickable {
+            visible: root.searching;
+            x: 0px;
+            y: root.head-h + 1px;
+            width: parent.width;
+            height: root.list-h;
+            content-width: self.width;
+            content-height: root.list-content;
+
+            Rectangle {
+                visible: root.rows.length > 0 && root.rows[root.selected].kind != 0;
+                x: 10px;
+                y: root.rows[root.selected].y + 2px;
+                width: root.panel-w - 20px;
+                height: root.rows[root.selected].h - 4px;
+                border-radius: 13px;
+                background: Theme.selection;
+                animate y {
+                    duration: 90ms;
+                    easing: ease-out;
+                }
+            }
+
+            for row[i] in root.rows : Rectangle {
+                y: row.y;
+                width: root.panel-w;
+                height: row.h;
+                property <bool> on: i == root.selected;
+
+                if row.kind == 0 : Text {
+                    x: 26px;
+                    y: 6px;
+                    height: parent.height - 6px;
+                    text: row.title;
+                    color: Theme.text-dim;
+                    font-family: Theme.font;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+
+                if row.kind == 1 : AppIcon {
+                    x: 20px;
+                    y: (parent.height - self.height) / 2;
+                    width: 40px;
+                    source: row.icon;
+                    has-icon: row.has-icon;
+                    initial: row.initial;
+                    tint: row.tint;
+                }
+                if row.kind > 1 : GlyphTile {
+                    x: 20px;
+                    y: (parent.height - self.height) / 2;
+                    width: 40px;
+                    kind: row.kind;
+                }
+
+                if row.kind != 0 : Text {
+                    x: 76px;
+                    y: row.subtitle == "" ? 0px : (row.kind == 2 ? 1px : 8px);
+                    width: parent.width - 76px - 120px;
+                    height: row.subtitle == "" ? parent.height : (row.kind == 2 ? 31px : 24px);
+                    text: row.title;
+                    color: parent.on ? #ffffff : Theme.text;
+                    font-family: Theme.font;
+                    font-size: row.kind == 2 ? 24px : 17px;
+                    font-weight: 500;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if row.kind != 0 && row.subtitle != "" : Text {
+                    x: 76px;
+                    y: row.kind == 2 ? 33px : 32px;
+                    width: parent.width - 76px - 120px;
+                    height: 16px;
+                    text: row.subtitle;
+                    color: parent.on ? #ffffffcc : Theme.text-dim;
+                    font-family: Theme.font;
+                    font-size: 12.5px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+
+                if row.kind != 0 : Text {
+                    x: parent.width - self.width - (parent.on ? 54px : 28px);
+                    y: 0px;
+                    width: 90px;
+                    height: parent.height;
+                    text: row.hint;
+                    color: parent.on ? #ffffffd0 : Theme.text-dim;
+                    font-family: Theme.font;
+                    font-size: 13px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                if row.kind != 0 && i == root.selected : ReturnArrow {
+                    x: parent.width - self.width - 28px;
+                    y: (parent.height - self.height) / 2;
+                    stroke: #ffffffd0;
+                }
+
+                if row.kind != 0 : TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.move) {
+                            root.selected = i;
+                        }
+                    }
+                    clicked => {
+                        root.selected = i;
+                        root.activate();
+                    }
+                }
+            }
+        }
+
+        // ---- footer ----
+        Rectangle {
+            x: 0px;
+            y: parent.height - root.foot-h;
+            width: parent.width;
+            height: 1px;
+            background: Theme.divider;
+        }
+        Text {
+            x: 26px;
+            y: parent.height - root.foot-h;
+            height: root.foot-h;
+            text: root.searching ? "↑ ↓  select      ↩  open      esc  clear" : "← ↑ ↓ →  move      ↩  open      type to search";
+            color: Theme.text-dim;
+            font-family: Theme.font;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        Text {
+            x: parent.width - self.width - 26px;
+            y: parent.height - root.foot-h;
+            width: 160px;
+            height: root.foot-h;
+            text: root.summary;
+            color: Theme.text-dim;
+            font-family: Theme.font;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}

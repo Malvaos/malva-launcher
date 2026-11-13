@@ -1,0 +1,44 @@
+import { Theme } from "theme.slint";
+import { Row, GridApp } from "types.slint";
+import { LauncherPanel } from "components/launcher-panel.slint";
+
+// The window. It holds the panel and passes everything through, so Rust deals with one flat set of
+// properties and callbacks: the names and types are those of the first version of this interface.
+export component LauncherWindow inherits Window {
+    title: "Malva Launcher";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    preferred-width: 760px;
+    preferred-height: 590px;
+    default-font-family: Theme.font;
+
+    in property <[Row]> rows <=> panel.rows;
+    in property <[GridApp]> grid <=> panel.grid;
+    // Index into `rows` while searching, into `grid` otherwise.
+    in-out property <int> selected <=> panel.selected;
+    in-out property <string> query <=> panel.query;
+    in property <string> placeholder <=> panel.placeholder;
+    in property <string> summary <=> panel.summary;
+    // Columns in the app grid. Rust uses this for arrow-key navigation.
+    in property <int> columns <=> panel.columns;
+
+    callback query-changed <=> panel.query-changed;
+    // Arrow keys: (-1, 0) left, (1, 0) right, (0, -1) up, (0, 1) down.
+    callback navigate <=> panel.navigate;
+    // Enter, or a click on `selected`.
+    callback activate <=> panel.activate;
+    callback dismiss <=> panel.dismiss;
+
+    init => {
+        Theme.dark = true;
+        panel.opened = true;
+        panel.focus-input();
+    }
+
+    // The 30 px around the panel is room for its shadow.
+    panel := LauncherPanel {
+        x: 30px;
+        y: 30px;
+    }
+}

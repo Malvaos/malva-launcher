@@ -1,0 +1,75 @@
+import { AppIcon as KitAppIcon } from "@malva/malva.slint";
+
+// Fallback tiles for apps without an icon: the app's initial on a gradient. Six tints in the family of
+// the kit's own app pictures (svg/app): orchid, blue, green, orange, violet and graphite. Most of the end
+// colours are copied from those pictures; the green and the dark ends of orange and violet are matched by
+// eye. Rust picks the tint from the app's name.
+global Tints {
+    public pure function top(i: int) -> color {
+        if (i == 0) { return #E58BD0; }
+        if (i == 1) { return #52B0FF; }
+        if (i == 2) { return #7FD35A; }
+        if (i == 3) { return #FFB347; }
+        if (i == 4) { return #9775FA; }
+        return #A6A6AC;
+    }
+    public pure function bottom(i: int) -> color {
+        if (i == 0) { return #B84F9F; }
+        if (i == 1) { return #1D5BE0; }
+        if (i == 2) { return #3F8A1E; }
+        if (i == 3) { return #E8710A; }
+        if (i == 4) { return #5F3DC4; }
+        return #5C5C62;
+    }
+}
+
+// An app's icon: the icon theme's picture when there is one, otherwise a tile with the initial.
+export component AppTile inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-icon;
+    in property <string> initial;
+    in property <int> tint;
+
+    height: self.width;
+    border-radius: self.width * 0.225;
+    background: root.has-icon ? transparent : @linear-gradient(180deg, Tints.top(root.tint) 0%, Tints.bottom(root.tint) 100%);
+
+    if !root.has-icon : Rectangle {
+        // The kit's gloss and edge, so a tile sits with the kit's own app pictures.
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: @linear-gradient(180deg, #ffffff48 0%, #ffffff00 55%);
+        border-width: 1px;
+        border-color: #00000038;
+    }
+    if !root.has-icon : Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.initial;
+        font-size: parent.width * 0.46;
+        font-weight: 700;
+        color: #FFFFFF;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.has-icon : Image {
+        source: root.source;
+        image-fit: contain;
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+// The picture for the built-in result kinds: the kit's calculator, terminal and browser.
+export component KindTile inherits Rectangle {
+    // 2 = calculator, 3 = command, 4 = web search
+    in property <int> kind;
+
+    height: self.width;
+    KitAppIcon {
+        width: parent.width;
+        height: parent.height;
+        name: root.kind == 2 ? "calculator" : root.kind == 3 ? "terminal" : "browser";
+    }
+}

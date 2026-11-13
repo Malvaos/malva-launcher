@@ -1,0 +1,18 @@
+[package]
+name = "malva-launcher"
+version = "0.1.0"
+edition = "2021"
+description = "The Malva OS app menu: a Spotlight-style launcher and Launchpad-style app grid, written in Rust with Slint"
+license = "MIT"
+build = "build.rs"
+
+[dependencies]
+slint = "1.18"
+
+[build-dependencies]
+slint-build = "1.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

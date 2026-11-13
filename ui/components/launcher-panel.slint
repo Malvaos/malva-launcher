@@ -1,0 +1,506 @@
+import { Theme as Kit, Radius, Motion, Elevation, Icon, ScrollArea } from "@malva/malva.slint";
+import { Row, GridApp } from "../types.slint";
+import { AppTile, KindTile } from "tiles.slint";
+
+// Neutral fills made from the kit's text colour, so they show on the raised panel in both modes.
+global Look {
+    out property <color> chip: Kit.text.with-alpha(0.08);
+    out property <color> divider: Kit.text.with-alpha(0.09);
+}
+
+// The small "return" arrow: on the selected row and in the footer's key cap.
+component ReturnArrow inherits Path {
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M19.5 5.5 V12 H5.5 M9.5 8 L5.5 12 L9.5 16";
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+// A key the footer names: a small cap holding an arrow, the return sign or a word.
+component KeyCap inherits Rectangle {
+    // "up", "down", "left", "right", "return", or a word such as "esc"
+    in property <string> key;
+    property <bool> glyph: root.key == "up" || root.key == "down" || root.key == "left" || root.key == "right" || root.key == "return";
+
+    height: 20px;
+    width: root.glyph ? 22px : max(22px, word.preferred-width + 12px);
+    border-radius: Radius.xs;
+    background: Look.chip;
+
+    if root.key == "return" : ReturnArrow {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        stroke: Kit.text-2;
+        stroke-width: 1.6px;
+    }
+    if root.glyph && root.key != "return" : Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        name: root.key == "up" ? "arrow-up" : root.key == "down" ? "arrow-down" : root.key == "left" ? "arrow-left" : "arrow-right";
+        tint: Kit.text-2;
+    }
+    word := Text {
+        visible: !root.glyph;
+        width: parent.width;
+        height: parent.height;
+        text: root.glyph ? "" : root.key;
+        color: Kit.text-2;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Some keys and what they do: "up down  select".
+component FootHint inherits Rectangle {
+    in property <[string]> keys;
+    in property <string> label;
+
+    height: 20px;
+    width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for k in root.keys : KeyCap {
+            key: k;
+        }
+        Text {
+            text: root.keys.length > 0 ? "  " + root.label : root.label;
+            color: Kit.text-2;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The whole launcher panel: the search field, the app grid or the results, and the footer. The window
+// (launcher-window.slint) passes its properties and callbacks straight through.
+export component LauncherPanel inherits Rectangle {
+    in property <[Row]> rows;
+    in property <[GridApp]> grid;
+    // Index into `rows` while searching, into `grid` otherwise.
+    in-out property <int> selected: 0;
+    in-out property <string> query;
+    in property <string> placeholder: "Search apps, calculate, or run a command";
+    in property <string> summary;
+    // Columns in the app grid. Rust uses this for arrow-key navigation.
+    in property <int> columns: 6;
+    // False until the window has opened; the panel fades in when it turns true.
+    in-out property <bool> opened: false;
+
+    callback query-changed(string);
+    // Arrow keys: (-1, 0) left, (1, 0) right, (0, -1) up, (0, 1) down.
+    callback navigate(int, int);
+    // Enter, or a click on `selected`.
+    callback activate();
+    callback dismiss();
+
+    // Gives the keyboard to the search field.
+    public function focus-input() {
+        input.focus();
+    }
+
+    property <bool> searching: root.query != "";
+    property <length> head-h: 70px;
+    property <length> foot-h: 42px;
+    property <length> grid-h: 396px;
+    property <length> cell-w: 108px;
+    property <length> cell-h: 112px;
+    property <length> grid-content: ceil(root.grid.length / root.columns) * root.cell-h + 28px;
+    property <length> list-content: root.rows.length > 0 ? root.rows[root.rows.length - 1].y + root.rows[root.rows.length - 1].h + 8px : 0px;
+    property <length> list-h: min(root.list-content, 440px);
+    property <length> body-h: root.searching ? root.list-h : root.grid-h;
+    property <length> panel-h: root.head-h + 1px + root.body-h + root.foot-h;
+    animate panel-h {
+        duration: 120ms;
+        easing: Motion.curve-out;
+    }
+
+    width: 700px;
+    height: root.panel-h;
+    border-radius: Radius.l;
+    background: Kit.raised;
+    border-width: 1px;
+    border-color: Kit.glass-border;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: Kit.shadow.with-alpha(Kit.shadow-alpha3);
+    drop-shadow-offset-y: 10px;
+    opacity: root.opened ? 1 : 0;
+    animate opacity {
+        duration: Motion.hover;
+        easing: Motion.curve-out;
+    }
+
+    // Scrolls the visible list so that the row [top, top + h) is in view.
+    pure function keep-visible(top: length, h: length, current: length, view-h: length) -> length {
+        if (top + current < 0px) {
+            return -top;
+        }
+        if (top + h + current > view-h) {
+            return view-h - top - h;
+        }
+        return current;
+    }
+
+    changed selected => {
+        if (root.searching) {
+            list-view.scroll-y = root.keep-visible(root.rows[root.selected].y, root.rows[root.selected].h, list-view.scroll-y, root.list-h);
+        } else {
+            grid-view.scroll-y = root.keep-visible(14px + floor(root.selected / root.columns) * root.cell-h, root.cell-h, grid-view.scroll-y, root.grid-h);
+        }
+    }
+
+    // ---- search field ----
+    Icon {
+        x: 26px;
+        y: (root.head-h - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        name: "search";
+        tint: Kit.text-2;
+    }
+
+    Text {
+        x: 66px;
+        y: 0px;
+        height: root.head-h;
+        visible: root.query == "";
+        text: root.placeholder;
+        color: Kit.muted;
+        font-size: 24px;
+        vertical-alignment: center;
+    }
+
+    input := TextInput {
+        x: 66px;
+        y: 0px;
+        width: parent.width - 66px - 78px;
+        height: root.head-h;
+        text <=> root.query;
+        color: Kit.text;
+        font-size: 24px;
+        vertical-alignment: center;
+        selection-background-color: Kit.accent;
+        selection-foreground-color: Kit.on-accent;
+
+        edited => {
+            list-view.scroll-y = 0px;
+            grid-view.scroll-y = 0px;
+            root.query-changed(self.text);
+        }
+        accepted => {
+            root.activate();
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.Tab) {
+                root.navigate(0, 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.Backtab) {
+                root.navigate(0, -1);
+                return accept;
+            }
+            if (!root.searching && event.text == Key.LeftArrow) {
+                root.navigate(-1, 0);
+                return accept;
+            }
+            if (!root.searching && event.text == Key.RightArrow) {
+                root.navigate(1, 0);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // "esc" cap while empty, a clear button while typing
+    Rectangle {
+        visible: root.query == "";
+        x: parent.width - self.width - 24px;
+        y: (root.head-h - self.height) / 2;
+        width: 42px;
+        height: 24px;
+        border-radius: Radius.xs;
+        background: Look.chip;
+        Text {
+            text: "esc";
+            color: Kit.text-2;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    clear := Rectangle {
+        visible: root.query != "";
+        x: parent.width - self.width - 26px;
+        y: (root.head-h - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        background: clear-touch.has-hover ? Kit.ghost-hover : Look.chip;
+        animate background {
+            duration: Motion.hover;
+            easing: Motion.curve-out;
+        }
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 12px;
+            height: 12px;
+            name: "close";
+            tint: clear-touch.has-hover ? Kit.accent : Kit.text-2;
+        }
+        clear-touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.query = "";
+                root.query-changed("");
+                input.focus();
+            }
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        y: root.head-h;
+        width: parent.width;
+        height: 1px;
+        background: Look.divider;
+    }
+
+    // ---- app grid (empty search) ----
+    grid-view := ScrollArea {
+        visible: !root.searching;
+        x: 0px;
+        y: root.head-h + 1px;
+        width: parent.width;
+        height: root.grid-h;
+        content-height: root.grid-content;
+
+        Rectangle {
+            visible: root.grid.length > 0;
+            x: 26px + mod(root.selected, root.columns) * root.cell-w;
+            y: 14px + floor(root.selected / root.columns) * root.cell-h;
+            width: root.cell-w;
+            height: root.cell-h - 4px;
+            border-radius: Radius.m;
+            background: Kit.accent-wash;
+            animate x {
+                duration: Motion.press;
+                easing: Motion.curve-out;
+            }
+            animate y {
+                duration: Motion.press;
+                easing: Motion.curve-out;
+            }
+        }
+
+        for app[i] in root.grid : Rectangle {
+            x: 26px + mod(i, root.columns) * root.cell-w;
+            y: 14px + floor(i / root.columns) * root.cell-h;
+            width: root.cell-w;
+            height: root.cell-h - 4px;
+
+            AppTile {
+                x: (parent.width - self.width) / 2;
+                y: 10px;
+                width: 64px;
+                source: app.icon;
+                has-icon: app.has-icon;
+                initial: app.initial;
+                tint: app.tint;
+            }
+            Text {
+                x: 4px;
+                y: 80px;
+                width: parent.width - 8px;
+                height: 20px;
+                text: app.name;
+                color: Kit.text;
+                font-size: 13px;
+                overflow: elide;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            cell-touch := TouchArea {
+                mouse-cursor: pointer;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.move) {
+                        root.selected = i;
+                    }
+                }
+                clicked => {
+                    root.selected = i;
+                    root.activate();
+                }
+            }
+        }
+    }
+
+    // ---- result list (while searching) ----
+    list-view := ScrollArea {
+        visible: root.searching;
+        x: 0px;
+        y: root.head-h + 1px;
+        width: parent.width;
+        height: root.list-h;
+        content-height: root.list-content;
+
+        Rectangle {
+            visible: root.rows.length > 0 && root.rows[root.selected].kind != 0;
+            x: 10px;
+            y: root.rows[root.selected].y + 2px;
+            width: root.width - 20px;
+            height: root.rows[root.selected].h - 4px;
+            border-radius: Radius.m;
+            background: Kit.accent-wash;
+            animate y {
+                duration: Motion.press;
+                easing: Motion.curve-out;
+            }
+        }
+
+        for row[i] in root.rows : Rectangle {
+            y: row.y;
+            width: root.width;
+            height: row.h;
+            property <bool> on: i == root.selected;
+
+            if row.kind == 0 : Text {
+                x: 26px;
+                y: 6px;
+                height: parent.height - 6px;
+                text: row.title;
+                color: Kit.text-2;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            if row.kind == 1 : AppTile {
+                x: 20px;
+                y: (parent.height - self.height) / 2;
+                width: 40px;
+                source: row.icon;
+                has-icon: row.has-icon;
+                initial: row.initial;
+                tint: row.tint;
+            }
+            if row.kind > 1 : KindTile {
+                x: 20px;
+                y: (parent.height - self.height) / 2;
+                width: 40px;
+                kind: row.kind;
+            }
+
+            if row.kind != 0 : Text {
+                x: 76px;
+                y: row.subtitle == "" ? 0px : (row.kind == 2 ? 1px : 8px);
+                width: parent.width - 76px - 120px;
+                height: row.subtitle == "" ? parent.height : (row.kind == 2 ? 31px : 24px);
+                text: row.title;
+                color: Kit.text;
+                font-size: row.kind == 2 ? 24px : 16px;
+                font-weight: 500;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if row.kind != 0 && row.subtitle != "" : Text {
+                x: 76px;
+                y: row.kind == 2 ? 33px : 32px;
+                width: parent.width - 76px - 120px;
+                height: 16px;
+                text: row.subtitle;
+                color: Kit.text-2;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+
+            if row.kind != 0 : Text {
+                x: parent.width - self.width - (parent.on ? 54px : 28px);
+                y: 0px;
+                width: 90px;
+                height: parent.height;
+                text: row.hint;
+                color: parent.on ? Kit.accent : Kit.text-2;
+                font-size: 13px;
+                font-weight: parent.on ? 600 : 400;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            if row.kind != 0 && i == root.selected : ReturnArrow {
+                x: parent.width - self.width - 28px;
+                y: (parent.height - self.height) / 2;
+                stroke: Kit.accent;
+            }
+
+            if row.kind != 0 : row-touch := TouchArea {
+                mouse-cursor: pointer;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.move) {
+                        root.selected = i;
+                    }
+                }
+                clicked => {
+                    root.selected = i;
+                    root.activate();
+                }
+            }
+        }
+    }
+
+    // ---- footer ----
+    Rectangle {
+        x: 0px;
+        y: parent.height - root.foot-h;
+        width: parent.width;
+        height: 1px;
+        background: Look.divider;
+    }
+    foot := Rectangle {
+        x: 26px;
+        y: parent.height - root.foot-h + (root.foot-h - self.height) / 2;
+        height: 20px;
+        width: parent.width - 26px - 200px;
+
+        if root.searching : HorizontalLayout {
+            spacing: 18px;
+            alignment: start;
+            FootHint { keys: ["up", "down"]; label: "select"; }
+            FootHint { keys: ["return"]; label: "open"; }
+            FootHint { keys: ["esc"]; label: "clear"; }
+        }
+        if !root.searching : HorizontalLayout {
+            spacing: 18px;
+            alignment: start;
+            FootHint { keys: ["left", "up", "down", "right"]; label: "move"; }
+            FootHint { keys: ["return"]; label: "open"; }
+            FootHint { keys: []; label: "type to search"; }
+        }
+    }
+    Text {
+        x: parent.width - self.width - 26px;
+        y: parent.height - root.foot-h;
+        width: 160px;
+        height: root.foot-h;
+        text: root.summary;
+        color: Kit.text-2;
+        font-size: 12px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}

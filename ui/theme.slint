@@ -1,0 +1,10 @@
+import { Theme as Kit, Typo } from "@malva/malva.slint";
+
+// The two things Rust sets. Every colour, radius, size and duration the interface uses comes from the
+// Malva kit (`@malva/malva.slint`), whose `Theme` follows `dark`.
+export global Theme {
+    // The system's mode: `ui.global::<Theme>().set_dark(true)`.
+    in-out property <bool> dark <=> Kit.dark;
+    // The font family. The kit's Inter by default; leave it empty for the system's UI font.
+    in-out property <string> font: Typo.ui;
+}

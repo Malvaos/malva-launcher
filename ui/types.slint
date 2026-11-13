@@ -1,0 +1,26 @@
+// The data Rust hands to the window. These are the structs src/main.rs builds, field for field:
+// do not add, remove or rename a field without changing the Rust.
+
+export struct Row {
+    // 0 = section header, 1 = app, 2 = calculator, 3 = command, 4 = web search
+    kind: int,
+    title: string,
+    subtitle: string,
+    hint: string,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: int,
+    // Where the row sits in the list and how tall it is. Rust lays the list out; the window draws it
+    // where it is told.
+    y: length,
+    h: length,
+}
+
+export struct GridApp {
+    name: string,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: int,
+}
