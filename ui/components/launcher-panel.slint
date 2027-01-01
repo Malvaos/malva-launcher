@@ -1,4 +1,4 @@
-import { Theme as Kit, Radius, Motion, Elevation, Icon, ScrollArea } from "@malva/malva.slint";
+import { Theme as Kit, Radius, Motion, Elevation, Glyph, ScrollArea, SearchField } from "@malva/malva.slint";
 import { Row, GridApp } from "../types.slint";
 import { AppTile, KindTile } from "tiles.slint";
 
@@ -8,16 +8,10 @@ global Look {
     out property <color> divider: Kit.text.with-alpha(0.09);
 }
 
-// The small "return" arrow: on the selected row and in the footer's key cap.
-component ReturnArrow inherits Path {
-    width: 16px;
-    height: 16px;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    commands: "M19.5 5.5 V12 H5.5 M9.5 8 L5.5 12 L9.5 16";
-    stroke-width: 1.8px;
-    stroke-line-cap: round;
-    fill: transparent;
+// The small "return" arrow: on the selected row and in the footer's key cap (the kit's `arrow-return`).
+component ReturnArrow inherits Glyph {
+    name: "arrow-return";
+    size: 16px;
 }
 
 // A key the footer names: a small cap holding an arrow, the return sign or a word.
@@ -28,18 +22,16 @@ component KeyCap inherits Rectangle {
 
     height: 20px;
     width: root.glyph ? 22px : max(22px, word.preferred-width + 12px);
-    border-radius: Radius.xs;
+    border-radius: Radius.sm;
     background: Look.chip;
 
     if root.key == "return" : ReturnArrow {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: 12px;
-        height: 12px;
-        stroke: Kit.text-2;
-        stroke-width: 1.6px;
+        size: 12px;
+        tint: Kit.text-2;
     }
-    if root.glyph && root.key != "return" : Icon {
+    if root.glyph && root.key != "return" : Glyph {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: 12px;
@@ -106,7 +98,7 @@ export component LauncherPanel inherits Rectangle {
 
     // Gives the keyboard to the search field.
     public function focus-input() {
-        input.focus();
+        field.focus-field();
     }
 
     property <bool> searching: root.query != "";
@@ -127,7 +119,7 @@ export component LauncherPanel inherits Rectangle {
 
     width: 700px;
     height: root.panel-h;
-    border-radius: Radius.l;
+    border-radius: Radius.xxxl;
     background: Kit.raised;
     border-width: 1px;
     border-color: Kit.glass-border;
@@ -160,47 +152,25 @@ export component LauncherPanel inherits Rectangle {
     }
 
     // ---- search field ----
-    Icon {
-        x: 26px;
+    // The toolkit's SearchField at the launcher's size: magnifier, placeholder and clear button are its own.
+    field := SearchField {
+        x: 16px;
         y: (root.head-h - self.height) / 2;
-        width: 22px;
-        height: 22px;
-        name: "search";
-        tint: Kit.text-2;
-    }
-
-    Text {
-        x: 66px;
-        y: 0px;
-        height: root.head-h;
-        visible: root.query == "";
-        text: root.placeholder;
-        color: Kit.muted;
-        font-size: 24px;
-        vertical-alignment: center;
-    }
-
-    input := TextInput {
-        x: 66px;
-        y: 0px;
-        width: parent.width - 66px - 78px;
-        height: root.head-h;
+        width: parent.width - 32px;
+        height: 50px;
+        font-size: Kit.font-title;
+        placeholder: root.placeholder;
         text <=> root.query;
-        color: Kit.text;
-        font-size: 24px;
-        vertical-alignment: center;
-        selection-background-color: Kit.accent;
-        selection-foreground-color: Kit.on-accent;
 
-        edited => {
+        edited(text) => {
             list-view.scroll-y = 0px;
             grid-view.scroll-y = 0px;
-            root.query-changed(self.text);
+            root.query-changed(text);
         }
-        accepted => {
+        submitted(text) => {
             root.activate();
         }
-        key-pressed(event) => {
+        intercept-key(event) => {
             if (event.text == Key.Escape) {
                 root.dismiss();
                 return accept;
@@ -225,14 +195,15 @@ export component LauncherPanel inherits Rectangle {
         }
     }
 
-    // "esc" cap while empty, a clear button while typing
+    // The "esc" cap sits in the field's right end while it is empty (the clear button takes its place once
+    // there is text).
     Rectangle {
         visible: root.query == "";
-        x: parent.width - self.width - 24px;
+        x: parent.width - self.width - 30px;
         y: (root.head-h - self.height) / 2;
         width: 42px;
         height: 24px;
-        border-radius: Radius.xs;
+        border-radius: Radius.sm;
         background: Look.chip;
         Text {
             text: "esc";
@@ -241,35 +212,6 @@ export component LauncherPanel inherits Rectangle {
             font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: center;
-        }
-    }
-    clear := Rectangle {
-        visible: root.query != "";
-        x: parent.width - self.width - 26px;
-        y: (root.head-h - self.height) / 2;
-        width: 24px;
-        height: 24px;
-        border-radius: 12px;
-        background: clear-touch.has-hover ? Kit.ghost-hover : Look.chip;
-        animate background {
-            duration: Motion.hover;
-            easing: Motion.curve-out;
-        }
-        Icon {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: 12px;
-            height: 12px;
-            name: "close";
-            tint: clear-touch.has-hover ? Kit.accent : Kit.text-2;
-        }
-        clear-touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.query = "";
-                root.query-changed("");
-                input.focus();
-            }
         }
     }
 
@@ -296,7 +238,7 @@ export component LauncherPanel inherits Rectangle {
             y: 14px + floor(root.selected / root.columns) * root.cell-h;
             width: root.cell-w;
             height: root.cell-h - 4px;
-            border-radius: Radius.m;
+            border-radius: Radius.xl;
             background: Kit.accent-wash;
             animate x {
                 duration: Motion.press;
@@ -365,7 +307,7 @@ export component LauncherPanel inherits Rectangle {
             y: root.rows[root.selected].y + 2px;
             width: root.width - 20px;
             height: root.rows[root.selected].h - 4px;
-            border-radius: Radius.m;
+            border-radius: Radius.xl;
             background: Kit.accent-wash;
             animate y {
                 duration: Motion.press;
@@ -445,7 +387,7 @@ export component LauncherPanel inherits Rectangle {
             if row.kind != 0 && i == root.selected : ReturnArrow {
                 x: parent.width - self.width - 28px;
                 y: (parent.height - self.height) / 2;
-                stroke: Kit.accent;
+                tint: Kit.accent;
             }
 
             if row.kind != 0 : row-touch := TouchArea {

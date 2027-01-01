@@ -40,7 +40,7 @@ def call(name, **args):
 def start():
     env = dict(os.environ, SLINT_BACKEND="winit-femtovg", SLINT_MCP_PORT=PORT)
     proc = subprocess.Popen(
-        ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24", "slint-viewer", "-L", f"malva={ROOT}/vendor/malva-ui/slint",
+        ["xvfb-run", "-a", "-s", "-screen 0 1600x1200x24", "slint-viewer", "-L", f"malva={ROOT}/vendor/Malva-ui-toolkit/slint",
          str(ROOT / "preview/harness.slint"), "--component", "Harness"], env=env, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(120):
@@ -129,7 +129,7 @@ def main():
         expect(s, "click cell 17", lambda: s.click("LauncherPanel::cell-touch", 17), "activate:17|17|")
         # --- the keys, with the grid showing: the search field has the keyboard, and the stand-in moves
         # the selection by cells like the Rust code does (6 columns, 22 apps)
-        s.click("LauncherPanel::input")
+        s.click("SearchField::inp")
         expect(s, "key Down (grid)", lambda: s.key(DOWN), "navigate:0,1|21|")
         # the selection moved to the last row, which is below the fold: the grid has to scroll to it, or
         # the click on its centre lands on the footer
@@ -161,7 +161,7 @@ def main():
         expect(s, "click third result", lambda: s.click("LauncherPanel::row-touch", 2), "activate:3|3|fi")
         expect(s, "click the web row", lambda: s.click("LauncherPanel::row-touch", 3), "activate:5|5|fi")
         # --- the clear button empties the field and says so
-        expect(s, "click clear", lambda: s.click("LauncherPanel::clear-touch"), "query:|5|")
+        expect(s, "click clear", lambda: s.click("SearchField::clear-hit"), "query:|5|")
         expect(s, "typing goes on in the field after clear", lambda: s.type("x"), "query:x|5|x")
     finally:
         os.killpg(os.getpgid(proc.pid), signal.SIGKILL)

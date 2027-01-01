@@ -8,7 +8,9 @@ header is 30 px tall, a result 56 px), so a picture shows what the real window g
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-KIT_APP = "../vendor/malva-ui/svg/app/"
+# The toolkit's full-colour app icons (icons/colour/*.svg); a few of the short names used below are the toolkit's aliases.
+KIT_ICONS = "../vendor/Malva-ui-toolkit/icons/colour/"
+KIT_ALIAS = {"browser": "applications-internet", "editor": "text-editor", "store": "app-store", "weather-partly": "weather"}
 ROW_TOP, HEADER_H, ROW_H = 6, 30, 56
 
 
@@ -17,7 +19,7 @@ def q(s):
 
 
 def image(name):
-    return f'@image-url("{KIT_APP}{name}.svg")'
+    return f'@image-url("{KIT_ICONS}{KIT_ALIAS.get(name, name)}.svg")'
 
 
 # --- the app grid: the apps are sorted by name, as Rust sorts them. (name, kit picture or None, tint)

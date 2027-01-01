@@ -28,7 +28,7 @@ out, every key and click). What changed is how it is drawn: it is made of the Ma
 * **The clear button and the *esc* cap** are small neutral fills; the cross on the clear button turns plum
   while the pointer is over it.
 * **`Theme`** has `dark` and `font` only. The twelve colour outputs it used to have are the kit's tokens
-  now (`vendor/malva-ui/slint/tokens.slint`).
+  now (`vendor/Malva-ui-toolkit/slint/tokens.slint`).
 
 ## Left as it was
 
@@ -68,3 +68,21 @@ out, every key and click). What changed is how it is drawn: it is made of the Ma
 * **Real icon themes.** The pictures use the kit's app pictures as sample icons.
 * **A real desktop.** The window's transparency, its position and its focus on Hyprland or X11.
 * **Accessibility tools and a screen reader.**
+
+
+## Toolkit pass (all shared parts from the Malva UI toolkit)
+
+* **Search field.** The panel's own `TextInput`, magnifier and clear button are replaced by the toolkit's
+  `SearchField` (50 px high, text at the toolkit's title size). The toolkit's field got one new callback for
+  this, `intercept-key`, which keeps Esc, Tab, Shift+Tab and the arrow keys going to Rust as before. The "esc"
+  cap stays as the panel's own small piece. The field is now a capsule inside the header, not bare text.
+* **Icons.** The three built-in rows and the sample icons in `preview/` are the toolkit's full-colour icons
+  (`icons/colour/*.svg`; browser = applications-internet, editor = text-editor, store = app-store). The letter
+  tiles for apps without an icon take their six colours from toolkit tokens instead of hex values.
+  `tools/gen_preview.py` was changed to match and regenerates `preview/sample.slint` byte for byte.
+* **Still not from the toolkit.** The grid, the result rows and the footer's key caps are this app's own
+  layout. The preview scenes keep one hex value (`#17304F`, the stand-in wallpaper behind the panel).
+* **Built and run for real (2026-12-07).** `cargo build` and `cargo test` pass (11 tests) with Rust 1.97, and the program
+  starts under a virtual X display and shows the installed applications. The repository had no `Cargo.lock`; the one
+  that is now included resolved Slint to 1.19.1. Not repeated: `tools/interaction-test.py` names the toolkit's field
+  (`SearchField::inp`, `SearchField::clear-hit`) and has not been run again; nothing was tried on a real desktop.

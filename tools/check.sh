@@ -4,7 +4,7 @@
 # panel answers clicks and keys the way src/main.rs expects. Needs slint-viewer 1.18, xvfb-run, python3.
 set -e
 cd "$(dirname "$0")/.."
-KIT="-L malva=vendor/malva-ui/slint"
+KIT="-L malva=vendor/Malva-ui-toolkit/slint"
 for f in ui/launcher.slint preview/preview.slint preview/harness.slint; do
     slint-viewer $KIT --check "$f"
     echo "compiles: $f"

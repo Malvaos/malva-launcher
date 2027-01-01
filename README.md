@@ -39,7 +39,7 @@ cargo run --release
 Fedora: `sudo dnf install gcc pkgconf-pkg-config fontconfig-devel libxkbcommon-devel`
 Arch: `sudo pacman -S base-devel fontconfig libxkbcommon`
 
-The Malva kit (`@malva/...` in the `.slint` files) is in `vendor/malva-ui`, and `build.rs` points the Slint
+The Malva kit (`@malva/...` in the `.slint` files) is in `vendor/Malva-ui-toolkit`, and `build.rs` points the Slint
 compiler at it, so building needs no network access beyond the crates.
 
 `cargo test` runs the tests for the `.desktop` parser, search ranking, calculator and URL encoding.
@@ -69,7 +69,7 @@ ui/launcher-window.slint     the window: every property and callback that src/ma
 ui/types.slint               the two structs src/main.rs builds, Row and GridApp
 ui/theme.slint               Theme: `dark` and `font`, the two things Rust sets
 ui/components/               launcher-panel.slint (search field, grid, results, footer) and tiles.slint
-vendor/malva-ui/             the Malva kit, a Slint library (`@malva/...`); copy, do not edit
+vendor/Malva-ui-toolkit/             the Malva kit, a Slint library (`@malva/...`); copy, do not edit
 preview/                     the scenes the pictures are made from, and a stand-in for the Rust side
 tools/                       check.sh, check_api.py, interaction-test.py, render_all.py, gen_preview.py, shot.sh
 docs/screenshots/            what every scene looks like, dark and light
@@ -92,7 +92,7 @@ font. Rust never sets it. To go back to the system font, change that line in `ui
 
 | To change                            | Edit                                                                |
 | ------------------------------------ | ------------------------------------------------------------------- |
-| Colours, radii, type, motion         | the kit's tokens, `vendor/malva-ui/slint/tokens.slint` (change them in the kit, not here) |
+| Colours, radii, type, motion         | the kit's tokens, `vendor/Malva-ui-toolkit/slint/tokens.slint` (change them in the kit, not here) |
 | Fallback icon tiles                  | the `Tints` global in `ui/components/tiles.slint`                   |
 | The panel's size, the grid's cells   | the properties and `width` at the top of `LauncherPanel` in `ui/components/launcher-panel.slint`; the window is the panel plus 30 px each side (`ui/launcher-window.slint`) |
 | Grid columns                         | `columns` in `LauncherPanel` (6 columns of 108 px fill the 700 px panel; Rust reads it for the arrow keys) |
@@ -121,3 +121,7 @@ launches are counted in `~/.local/share/malva/launcher-history`.
 - Icon lookup is simplified (the `hicolor` theme first, then the others), so a few apps show a letter tile.
 - Clicking outside the panel does not close it; press Esc, or the key binding again.
 - The transparent area around the panel (30 px each side, and the space below a short result list) belongs to the window.
+
+## Icons
+
+Icons: the kit's glyphs are Google Material Symbols, Rounded (weight 400; 190 of the kit's 199 glyph names; the other 8 names are second names for the same drawings and `malva` is the Malva mark, which is Malva's own), the Malva icon system's rule for plain one-colour glyphs, and nothing comes from Font Awesome. The app icons (`ThemeIcon`) are the fixed Malva icon theme's full-colour icons. All 20 screenshots were rendered again (Slint 1.18.1) and replaced: the app icons in the grid and the search results are the fixed theme's drawings. The return arrow in the footer and on the selected row is the kit's `arrow-return` glyph now (it was drawn here). The glyph set and where each glyph comes from is `vendor/Malva-ui-toolkit/icons/ICONS.md`.

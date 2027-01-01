@@ -1,25 +1,25 @@
-import { AppIcon as KitAppIcon } from "@malva/malva.slint";
+import { Theme as Kit, ThemeIcon as KitAppIcon } from "@malva/malva.slint";
 
 // Fallback tiles for apps without an icon: the app's initial on a gradient. Six tints in the family of
-// the kit's own app pictures (svg/app): orchid, blue, green, orange, violet and graphite. Most of the end
-// colours are copied from those pictures; the green and the dark ends of orange and violet are matched by
-// eye. Rust picks the tint from the app's name.
+// the toolkit's colour icons: orchid, blue, green, orange, plum and graphite. Every end colour is a
+// toolkit token (mallow/orchid, info, leaf, warning, plum, text-2) lightened or darkened, so a tile follows
+// the toolkit and never carries a colour of its own. Rust picks the tint from the app's name.
 global Tints {
     public pure function top(i: int) -> color {
-        if (i == 0) { return #E58BD0; }
-        if (i == 1) { return #52B0FF; }
-        if (i == 2) { return #7FD35A; }
-        if (i == 3) { return #FFB347; }
-        if (i == 4) { return #9775FA; }
-        return #A6A6AC;
+        if (i == 0) { return Kit.mallow; }
+        if (i == 1) { return Kit.info.brighter(0.25); }
+        if (i == 2) { return Kit.leaf.brighter(0.5); }
+        if (i == 3) { return Kit.warning.brighter(0.1); }
+        if (i == 4) { return Kit.plum.brighter(0.35); }
+        return Kit.text-2;
     }
     public pure function bottom(i: int) -> color {
-        if (i == 0) { return #B84F9F; }
-        if (i == 1) { return #1D5BE0; }
-        if (i == 2) { return #3F8A1E; }
-        if (i == 3) { return #E8710A; }
-        if (i == 4) { return #5F3DC4; }
-        return #5C5C62;
+        if (i == 0) { return Kit.orchid; }
+        if (i == 1) { return Kit.info.darker(0.3); }
+        if (i == 2) { return Kit.leaf; }
+        if (i == 3) { return Kit.warning.darker(0.3); }
+        if (i == 4) { return Kit.plum.darker(0.15); }
+        return Kit.text-2.darker(0.45);
     }
 }
 
@@ -39,9 +39,9 @@ export component AppTile inherits Rectangle {
         width: parent.width;
         height: parent.height;
         border-radius: parent.border-radius;
-        background: @linear-gradient(180deg, #ffffff48 0%, #ffffff00 55%);
+        background: @linear-gradient(180deg, Kit.white.with-alpha(0.28) 0%, Kit.white.with-alpha(0) 55%);
         border-width: 1px;
-        border-color: #00000038;
+        border-color: Kit.shadow.with-alpha(0.22);
     }
     if !root.has-icon : Text {
         width: parent.width;
@@ -49,7 +49,7 @@ export component AppTile inherits Rectangle {
         text: root.initial;
         font-size: parent.width * 0.46;
         font-weight: 700;
-        color: #FFFFFF;
+        color: Kit.white;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
